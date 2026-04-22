@@ -79,7 +79,7 @@
         "type": "function",
         "z": "blink_tab",
         "name": "Blink Controller",
-        "func": "const interval = context.get('interval');\n\nif (msg.payload === 'start') {\n    if (interval) clearInterval(interval);\n    let state = 0;\n    const newInterval = setInterval(() => {\n        node.send({ payload: [state] });\n        state = state === 0 ? 1 : 0;\n    }, 100);\n    context.set('interval', newInterval);\n    node.status({ fill: 'green', shape: 'dot', text: 'blinking' });\n} else if (msg.payload === 'stop') {\n    if (interval) {\n        clearInterval(interval);\n        context.set('interval', null);\n    }\n    node.status({ fill: 'red', shape: 'ring', text: 'stopped' });\n}\nreturn null;",
+        "func": "const interval = context.get('interval');\n\nif (msg.payload === 'start') {\n    if (interval) clearInterval(interval);\n    let state = 0;\n    const newInterval = setInterval(() => {\n        node.send({ payload: [state] });\n        state = state === 0 ? 1 : 0;\n    }, 1000);\n    context.set('interval', newInterval);\n    node.status({ fill: 'green', shape: 'dot', text: 'blinking' });\n} else if (msg.payload === 'stop') {\n    if (interval) {\n        clearInterval(interval);\n        context.set('interval', null);\n    }\n    node.status({ fill: 'red', shape: 'ring', text: 'stopped' });\n}\nreturn null;",
         "outputs": 1,
         "timeout": "",
         "noerr": 0,
@@ -133,6 +133,118 @@
         "statusType": "auto",
         "x": 750,
         "y": 130,
+        "wires": []
+    },
+    {
+        "id": "tab_esp32_modbus",
+        "type": "tab",
+        "label": "ESP32 Sensor (Modbus TCP)",
+        "disabled": false,
+        "info": "Reads temperature, humidity, status and poll count from ESP32 at 10.42.0.201:502 via Modbus TCP FC03"
+    },
+    {
+        "id": "modbus_client_esp32",
+        "type": "modbus-client",
+        "name": "ESP32at10.42.0.201",
+        "clienttype": "tcp",
+        "bufferCommands": true,
+        "stateLogEnabled": false,
+        "queueLogEnabled": false,
+        "failureLogEnabled": true,
+        "tcpHost": "10.42.0.201",
+        "tcpPort": "502",
+        "tcpType": "DEFAULT",
+        "clientTimeout": 3000,
+        "reconnectOnTimeout": true,
+        "reconnectTimeout": 5000,
+        "parallelUnitIdsAllowed": false,
+        "showErrors": true,
+        "showWarnings": true,
+        "showLogs": false
+    },
+    {
+        "id": "inject_poll_esp32",
+        "type": "inject",
+        "z": "tab_esp32_modbus",
+        "name": "Poll every 5s",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "5",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 1,
+        "payload": "1",
+        "payloadType": "num",
+        "x": 150,
+        "y": 120,
+        "wires": [
+            [
+                "modbus_read_esp32"
+            ]
+        ]
+    },
+    {
+        "id": "modbus_read_esp32",
+        "type": "modbus-read",
+        "z": "tab_esp32_modbus",
+        "name": "FC03 Read HR0-HR3",
+        "topic": "",
+        "showStatusActivities": true,
+        "logIOActivities": false,
+        "showErrors": true,
+        "showWarnings": true,
+        "unitid": "1",
+        "dataType": "HoldingRegister",
+        "adr": "0",
+        "quantity": "4",
+        "rate": "5",
+        "rateUnit": "s",
+        "delayOnStart": false,
+        "startDelayTime": "",
+        "server": "modbus_client_esp32",
+        "emptyMsgOnFail": true,
+        "x": 360,
+        "y": 120,
+        "wires": [
+            [
+                "fn_parse_esp32"
+            ],
+            []
+        ]
+    },
+    {
+        "id": "fn_parse_esp32",
+        "type": "function",
+        "z": "tab_esp32_modbus",
+        "name": "Parse Sensor Data",
+        "func": "var r = msg.payload;\nvar tempRaw = r[0] > 32767 ? r[0] - 65536 : r[0];\nmsg.payload = {\n    temperature: tempRaw / 10.0,\n    humidity:    r[1] / 10.0,\n    status:      r[2],\n    poll_count:  r[3]\n};\nreturn msg;",
+        "outputs": 1,
+        "x": 570,
+        "y": 120,
+        "wires": [
+            [
+                "debug_esp32"
+            ]
+        ]
+    },
+    {
+        "id": "debug_esp32",
+        "type": "debug",
+        "z": "tab_esp32_modbus",
+        "name": "Sensor Data",
+        "active": true,
+        "tosidebar": true,
+        "console": true,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload",
+        "statusType": "auto",
+        "x": 760,
+        "y": 120,
         "wires": []
     }
 ]
