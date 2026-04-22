@@ -31,7 +31,11 @@
         "type": "inject",
         "z": "blink_tab",
         "name": "Start Blink",
-        "props": [{"p": "payload"}],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
         "repeat": "",
         "crontab": "",
         "once": false,
@@ -40,14 +44,22 @@
         "payloadType": "str",
         "x": 140,
         "y": 100,
-        "wires": [["blink_controller"]]
+        "wires": [
+            [
+                "blink_controller"
+            ]
+        ]
     },
     {
         "id": "inject_stop",
         "type": "inject",
         "z": "blink_tab",
         "name": "Stop Blink",
-        "props": [{"p": "payload"}],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
         "repeat": "",
         "crontab": "",
         "once": false,
@@ -56,22 +68,31 @@
         "payloadType": "str",
         "x": 140,
         "y": 160,
-        "wires": [["blink_controller"]]
+        "wires": [
+            [
+                "blink_controller"
+            ]
+        ]
     },
     {
         "id": "blink_controller",
         "type": "function",
         "z": "blink_tab",
         "name": "Blink Controller",
-        "func": "const interval = context.get('interval');\n\nif (msg.payload === 'start') {\n    if (interval) clearInterval(interval);\n    let state = 0;\n    const newInterval = setInterval(() => {\n        node.send({ payload: [state] });\n        state = state === 0 ? 1 : 0;\n    }, 1000);\n    context.set('interval', newInterval);\n    node.status({ fill: 'green', shape: 'dot', text: 'blinking' });\n} else if (msg.payload === 'stop') {\n    if (interval) {\n        clearInterval(interval);\n        context.set('interval', null);\n    }\n    node.status({ fill: 'red', shape: 'ring', text: 'stopped' });\n}\nreturn null;",
+        "func": "const interval = context.get('interval');\n\nif (msg.payload === 'start') {\n    if (interval) clearInterval(interval);\n    let state = 0;\n    const newInterval = setInterval(() => {\n        node.send({ payload: [state] });\n        state = state === 0 ? 1 : 0;\n    }, 100);\n    context.set('interval', newInterval);\n    node.status({ fill: 'green', shape: 'dot', text: 'blinking' });\n} else if (msg.payload === 'stop') {\n    if (interval) {\n        clearInterval(interval);\n        context.set('interval', null);\n    }\n    node.status({ fill: 'red', shape: 'ring', text: 'stopped' });\n}\nreturn null;",
         "outputs": 1,
+        "timeout": "",
         "noerr": 0,
         "initialize": "",
         "finalize": "const interval = context.get('interval');\nif (interval) clearInterval(interval);",
         "libs": [],
         "x": 340,
         "y": 130,
-        "wires": [["modbus_write_hr801"]]
+        "wires": [
+            [
+                "modbus_write_hr801"
+            ]
+        ]
     },
     {
         "id": "modbus_write_hr801",
@@ -90,7 +111,12 @@
         "keepMsgProperties": false,
         "x": 540,
         "y": 130,
-        "wires": [["debug_response"], []]
+        "wires": [
+            [
+                "debug_response"
+            ],
+            []
+        ]
     },
     {
         "id": "debug_response",
