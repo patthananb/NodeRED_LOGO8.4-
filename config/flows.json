@@ -4,152 +4,109 @@
         "type": "tab",
         "label": "Modbus Blink",
         "disabled": false,
-        "info": "Alternates writing 0 and 1 to holding register 801 on 10.42.0.10 via mbpoll (Modbus TCP, slave 1)."
+        "info": "Alternates writing 0 and 1 to holding register 801 on LOGO PLC at 10.42.0.10 via Modbus TCP (FC6, unit 1)."
+    },
+    {
+        "id": "modbus_client_logo",
+        "type": "modbus-client",
+        "name": "LOGO PLC 10.42.0.10",
+        "clienttype": "tcp",
+        "bufferCommands": true,
+        "stateLogEnabled": false,
+        "queueLogEnabled": false,
+        "failureLogEnabled": true,
+        "tcpHost": "10.42.0.10",
+        "tcpPort": "502",
+        "tcpType": "DEFAULT",
+        "clientTimeout": 1000,
+        "reconnectOnTimeout": true,
+        "reconnectTimeout": 3000,
+        "parallelUnitIdsAllowed": false,
+        "showErrors": true,
+        "showWarnings": true,
+        "showLogs": false
     },
     {
         "id": "inject_start",
         "type": "inject",
         "z": "blink_tab",
         "name": "Start Blink",
-        "props": [
-            {
-                "p": "payload"
-            }
-        ],
+        "props": [{"p": "payload"}],
         "repeat": "",
         "crontab": "",
         "once": false,
         "onceDelay": 0.1,
-        "topic": "",
         "payload": "start",
         "payloadType": "str",
         "x": 140,
         "y": 100,
-        "wires": [
-            [
-                "blink_controller"
-            ]
-        ]
+        "wires": [["blink_controller"]]
     },
     {
         "id": "inject_stop",
         "type": "inject",
         "z": "blink_tab",
         "name": "Stop Blink",
-        "props": [
-            {
-                "p": "payload"
-            }
-        ],
+        "props": [{"p": "payload"}],
         "repeat": "",
         "crontab": "",
         "once": false,
         "onceDelay": 0.1,
-        "topic": "",
         "payload": "stop",
         "payloadType": "str",
         "x": 140,
         "y": 160,
-        "wires": [
-            [
-                "blink_controller"
-            ]
-        ]
+        "wires": [["blink_controller"]]
     },
     {
         "id": "blink_controller",
         "type": "function",
         "z": "blink_tab",
         "name": "Blink Controller",
-        "func": "const interval = context.get('interval');\n\nif (msg.payload === 'start') {\n    if (interval) clearInterval(interval);\n    let state = 0;\n    const newInterval = setInterval(() => {\n        node.send({ payload: String(state) });\n        state = state === 0 ? 1 : 0;\n    }, 1000);\n    context.set('interval', newInterval);\n    node.status({ fill: 'green', shape: 'dot', text: 'blinking' });\n} else if (msg.payload === 'stop') {\n    if (interval) {\n        clearInterval(interval);\n        context.set('interval', null);\n    }\n    node.status({ fill: 'red', shape: 'ring', text: 'stopped' });\n}\nreturn null;",
+        "func": "const interval = context.get('interval');\n\nif (msg.payload === 'start') {\n    if (interval) clearInterval(interval);\n    let state = 0;\n    const newInterval = setInterval(() => {\n        node.send({ payload: [state] });\n        state = state === 0 ? 1 : 0;\n    }, 1000);\n    context.set('interval', newInterval);\n    node.status({ fill: 'green', shape: 'dot', text: 'blinking' });\n} else if (msg.payload === 'stop') {\n    if (interval) {\n        clearInterval(interval);\n        context.set('interval', null);\n    }\n    node.status({ fill: 'red', shape: 'ring', text: 'stopped' });\n}\nreturn null;",
         "outputs": 1,
         "noerr": 0,
         "initialize": "",
         "finalize": "const interval = context.get('interval');\nif (interval) clearInterval(interval);",
         "libs": [],
-        "x": 350,
+        "x": 340,
         "y": 130,
-        "wires": [
-            [
-                "exec_mbpoll"
-            ]
-        ]
+        "wires": [["modbus_write_hr801"]]
     },
     {
-        "id": "exec_mbpoll",
-        "type": "exec",
+        "id": "modbus_write_hr801",
+        "type": "modbus-write",
         "z": "blink_tab",
-        "command": "mbpoll -m tcp -a 1 -t 4 -r 801 -l 100 10.42.0.10",
-        "addpay": true,
-        "append": "",
-        "useSpawn": "false",
-        "timer": "",
-        "winHide": false,
-        "oldrc": false,
-        "name": "mbpoll write",
-        "x": 560,
+        "name": "Write HR801 (FC6)",
+        "showStatusActivities": true,
+        "showErrors": true,
+        "showWarnings": true,
+        "unitid": "1",
+        "dataType": "HoldingRegister",
+        "adr": "800",
+        "quantity": "1",
+        "server": "modbus_client_logo",
+        "emptyMsgOnFail": false,
+        "keepMsgProperties": false,
+        "x": 540,
         "y": 130,
-        "wires": [
-            [
-                "debug_stdout"
-            ],
-            [
-                "debug_stderr"
-            ],
-            [
-                "debug_rc"
-            ]
-        ]
+        "wires": [["debug_response"], []]
     },
     {
-        "id": "debug_stdout",
+        "id": "debug_response",
         "type": "debug",
         "z": "blink_tab",
-        "name": "stdout",
+        "name": "Write Response",
         "active": true,
         "tosidebar": true,
         "console": false,
-        "tostatus": false,
+        "tostatus": true,
         "complete": "payload",
         "targetType": "msg",
-        "statusVal": "",
+        "statusVal": "payload",
         "statusType": "auto",
-        "x": 760,
-        "y": 80,
-        "wires": []
-    },
-    {
-        "id": "debug_stderr",
-        "type": "debug",
-        "z": "blink_tab",
-        "name": "stderr",
-        "active": true,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "payload",
-        "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 760,
+        "x": 750,
         "y": 130,
-        "wires": []
-    },
-    {
-        "id": "debug_rc",
-        "type": "debug",
-        "z": "blink_tab",
-        "name": "rc",
-        "active": true,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "payload",
-        "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 760,
-        "y": 180,
         "wires": []
     }
 ]
