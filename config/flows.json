@@ -4,14 +4,18 @@
         "type": "tab",
         "label": "Modbus Blink",
         "disabled": false,
-        "info": "Alternates writing 0 and 1 to holding register 801 on LOGO PLC at 10.42.0.10 via Modbus TCP FC6. Each write opens a fresh TCP connection and closes it immediately — no persistent connection held."
+        "info": "Alternates writing 0 and 1 to holding register 801 on LOGO PLC at 10.42.0.10 via Modbus TCP FC6. Each write opens a fresh TCP connection and closes it immediately \u2014 no persistent connection held."
     },
     {
         "id": "inject_start",
         "type": "inject",
         "z": "blink_tab",
         "name": "Start Blink",
-        "props": [{"p": "payload"}],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
         "repeat": "",
         "crontab": "",
         "once": false,
@@ -20,14 +24,22 @@
         "payloadType": "str",
         "x": 140,
         "y": 100,
-        "wires": [["blink_controller"]]
+        "wires": [
+            [
+                "blink_controller"
+            ]
+        ]
     },
     {
         "id": "inject_stop",
         "type": "inject",
         "z": "blink_tab",
         "name": "Stop Blink",
-        "props": [{"p": "payload"}],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
         "repeat": "",
         "crontab": "",
         "once": false,
@@ -36,37 +48,33 @@
         "payloadType": "str",
         "x": 140,
         "y": 160,
-        "wires": [["blink_controller"]]
+        "wires": [
+            [
+                "blink_controller"
+            ]
+        ]
     },
     {
         "id": "blink_controller",
         "type": "function",
         "z": "blink_tab",
         "name": "Blink Controller",
-        "func": "const interval = context.get('interval');\n\nif (msg.payload === 'start') {\n    if (interval) clearInterval(interval);\n    let state = 0;\n    const newInterval = setInterval(() => {\n        node.send({ payload: state });\n        state = state === 0 ? 1 : 0;\n    }, 100);\n    context.set('interval', newInterval);\n    node.status({ fill: 'green', shape: 'dot', text: 'blinking' });\n} else if (msg.payload === 'stop') {\n    if (interval) {\n        clearInterval(interval);\n        context.set('interval', null);\n    }\n    node.status({ fill: 'red', shape: 'ring', text: 'stopped' });\n}\nreturn null;",
+        "func": "const interval = context.get('interval');\nconst conn = context.get('conn');\n\nfunction closeConn() {\n    const c = context.get('conn');\n    if (c) { try { c.destroy(); } catch(e) {} context.set('conn', null); }\n}\n\nfunction writeFC6(client, value, tid) {\n    const buf = Buffer.alloc(12);\n    buf.writeUInt16BE(tid, 0);\n    buf.writeUInt16BE(0, 2);\n    buf.writeUInt16BE(6, 4);\n    buf[6] = 1; buf[7] = 0x06;\n    buf.writeUInt16BE(800, 8);\n    buf.writeUInt16BE(value, 10);\n    client.write(buf);\n}\n\nif (msg.payload === 'start') {\n    if (interval) clearInterval(interval);\n    closeConn();\n    let state = 0;\n    let tid = 0;\n    const client = net.createConnection({ host: '10.42.0.10', port: 502 }, () => {\n        node.status({ fill: 'green', shape: 'dot', text: 'blinking' });\n        const newInterval = setInterval(() => {\n            tid = (tid + 1) & 0xFFFF;\n            writeFC6(client, state, tid);\n            state = state === 0 ? 1 : 0;\n        }, 1000);\n        context.set('interval', newInterval);\n    });\n    client.on('error', (err) => {\n        node.error('Connection error: ' + err.message);\n        node.status({ fill: 'red', shape: 'ring', text: err.message });\n        closeConn();\n    });\n    client.on('close', () => {\n        const iv = context.get('interval');\n        if (iv) { clearInterval(iv); context.set('interval', null); }\n        context.set('conn', null);\n    });\n    context.set('conn', client);\n\n} else if (msg.payload === 'stop') {\n    if (interval) { clearInterval(interval); context.set('interval', null); }\n    const c = context.get('conn');\n    if (c) {\n        let tid = 1;\n        const buf = Buffer.alloc(12);\n        buf.writeUInt16BE(tid, 0); buf.writeUInt16BE(0, 2); buf.writeUInt16BE(6, 4);\n        buf[6]=1; buf[7]=0x06; buf.writeUInt16BE(800, 8); buf.writeUInt16BE(0, 10);\n        c.write(buf);\n        setTimeout(() => { closeConn(); }, 200);\n    }\n    node.status({ fill: 'red', shape: 'ring', text: 'stopped' });\n}\nreturn null;",
         "outputs": 1,
         "noerr": 0,
         "initialize": "",
         "finalize": "const interval = context.get('interval');\nif (interval) clearInterval(interval);",
-        "libs": [],
+        "libs": [
+            {
+                "var": "net",
+                "module": "net"
+            }
+        ],
         "x": 340,
         "y": 130,
-        "wires": [["fn_fc6_write"]]
-    },
-    {
-        "id": "fn_fc6_write",
-        "type": "function",
-        "z": "blink_tab",
-        "name": "FC6 Write HR801",
-        "func": "const value = msg.payload;\nlet tid = (context.get('tid') || 0) + 1;\nif (tid > 65535) tid = 1;\ncontext.set('tid', tid);\n\nconst buf = Buffer.alloc(12);\nbuf.writeUInt16BE(tid, 0);\nbuf.writeUInt16BE(0, 2);\nbuf.writeUInt16BE(6, 4);\nbuf[6] = 1;\nbuf[7] = 0x06;\nbuf.writeUInt16BE(800, 8);\nbuf.writeUInt16BE(value, 10);\n\nreturn new Promise((resolve, reject) => {\n    const client = net.createConnection({ host: '10.42.0.10', port: 502 }, () => {\n        client.write(buf);\n    });\n    const timer = setTimeout(() => {\n        client.destroy();\n        reject(new Error('Modbus write timeout'));\n    }, 1500);\n    client.once('data', () => {\n        clearTimeout(timer);\n        client.destroy();\n        resolve({ payload: { value: value, status: 'ok' } });\n    });\n    client.once('error', (err) => {\n        clearTimeout(timer);\n        reject(err);\n    });\n});",
-        "outputs": 1,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [{"var": "net", "module": "net"}],
-        "x": 540,
-        "y": 130,
-        "wires": [["debug_response"]]
+        "wires": [
+            []
+        ]
     },
     {
         "id": "debug_response",
@@ -117,7 +125,11 @@
         "type": "inject",
         "z": "tab_esp32_modbus",
         "name": "Poll every 5s",
-        "props": [{"p": "payload"}],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
         "repeat": "5",
         "crontab": "",
         "once": true,
@@ -126,7 +138,11 @@
         "payloadType": "num",
         "x": 150,
         "y": 120,
-        "wires": [["modbus_read_esp32"]]
+        "wires": [
+            [
+                "modbus_read_esp32"
+            ]
+        ]
     },
     {
         "id": "modbus_read_esp32",
@@ -150,7 +166,12 @@
         "emptyMsgOnFail": true,
         "x": 360,
         "y": 120,
-        "wires": [["fn_parse_esp32"], []]
+        "wires": [
+            [
+                "fn_parse_esp32"
+            ],
+            []
+        ]
     },
     {
         "id": "fn_parse_esp32",
@@ -161,7 +182,11 @@
         "outputs": 1,
         "x": 570,
         "y": 120,
-        "wires": [["debug_esp32"]]
+        "wires": [
+            [
+                "debug_esp32"
+            ]
+        ]
     },
     {
         "id": "debug_esp32",
@@ -178,6 +203,100 @@
         "statusType": "auto",
         "x": 760,
         "y": 120,
+        "wires": []
+    },
+    {
+        "id": "tab_led_seq",
+        "type": "tab",
+        "label": "LED Sequence",
+        "disabled": false,
+        "info": "Turns Q1, Q2, Q3 on in sequence via Modbus TCP FC15. Each step activates one coil and deactivates the others. No persistent connection held."
+    },
+    {
+        "id": "seq_inject_start",
+        "type": "inject",
+        "z": "tab_led_seq",
+        "name": "Start",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "payload": "start",
+        "payloadType": "str",
+        "x": 130,
+        "y": 100,
+        "wires": [
+            [
+                "seq_controller"
+            ]
+        ]
+    },
+    {
+        "id": "seq_inject_stop",
+        "type": "inject",
+        "z": "tab_led_seq",
+        "name": "Stop",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "payload": "stop",
+        "payloadType": "str",
+        "x": 130,
+        "y": 160,
+        "wires": [
+            [
+                "seq_controller"
+            ]
+        ]
+    },
+    {
+        "id": "seq_controller",
+        "type": "function",
+        "z": "tab_led_seq",
+        "name": "Sequence Controller",
+        "func": "const interval = context.get('interval');\n\nfunction closeConn() {\n    const c = context.get('conn');\n    if (c) { try { c.destroy(); } catch(e) {} context.set('conn', null); }\n}\n\nfunction writeFC15(client, coilByte, tid) {\n    const buf = Buffer.alloc(14);\n    buf.writeUInt16BE(tid, 0); buf.writeUInt16BE(0, 2); buf.writeUInt16BE(8, 4);\n    buf[6]=1; buf[7]=0x0F;\n    buf.writeUInt16BE(8192, 8); buf.writeUInt16BE(3, 10);\n    buf[12]=1; buf[13]=coilByte;\n    client.write(buf);\n}\n\nif (msg.payload === 'start') {\n    if (interval) clearInterval(interval);\n    closeConn();\n    let step = 0;\n    let tid = 0;\n    const client = net.createConnection({ host: '10.42.0.10', port: 502 }, () => {\n        node.status({ fill: 'green', shape: 'dot', text: 'Q1\u2192Q2\u2192Q3' });\n        const newInterval = setInterval(() => {\n            tid = (tid + 1) & 0xFFFF;\n            writeFC15(client, 1 << step, tid);\n            node.send({ payload: 'Q' + (step + 1) + ' on' });\n            step = (step + 1) % 3;\n        }, 500);\n        context.set('interval', newInterval);\n    });\n    client.on('error', (err) => {\n        node.error('Connection error: ' + err.message);\n        node.status({ fill: 'red', shape: 'ring', text: err.message });\n        closeConn();\n    });\n    client.on('close', () => {\n        const iv = context.get('interval');\n        if (iv) { clearInterval(iv); context.set('interval', null); }\n        context.set('conn', null);\n    });\n    context.set('conn', client);\n\n} else if (msg.payload === 'stop') {\n    if (interval) { clearInterval(interval); context.set('interval', null); }\n    const c = context.get('conn');\n    if (c) {\n        tid = 1;\n        writeFC15(c, 0x00, tid);\n        setTimeout(() => { closeConn(); }, 200);\n    }\n    node.send({ payload: 'all off' });\n    node.status({ fill: 'red', shape: 'ring', text: 'stopped \u2014 all off' });\n}\nreturn null;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "const interval = context.get('interval');\nif (interval) clearInterval(interval);",
+        "libs": [
+            {
+                "var": "net",
+                "module": "net"
+            }
+        ],
+        "x": 320,
+        "y": 130,
+        "wires": [
+            [
+                "seq_debug"
+            ]
+        ]
+    },
+    {
+        "id": "seq_debug",
+        "type": "debug",
+        "z": "tab_led_seq",
+        "name": "Sequence Status",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload",
+        "statusType": "auto",
+        "x": 740,
+        "y": 130,
         "wires": []
     }
 ]
