@@ -1,16 +1,16 @@
 [
     {
-        "id": "f6f2187d.f17ca8",
+        "id": "blink_tab",
         "type": "tab",
-        "label": "MQTT Loopback Test",
+        "label": "Modbus Blink",
         "disabled": false,
-        "info": "Send 'hello' via MQTT and receive it back"
+        "info": "Alternates writing 0 and 1 to holding register 801 on 10.42.0.10 via mbpoll (Modbus TCP, slave 1)."
     },
     {
-        "id": "inject_hello",
+        "id": "inject_start",
         "type": "inject",
-        "z": "f6f2187d.f17ca8",
-        "name": "Send Hello",
+        "z": "blink_tab",
+        "name": "Start Blink",
         "props": [
             {
                 "p": "payload"
@@ -21,85 +21,135 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "hello",
+        "payload": "start",
         "payloadType": "str",
-        "x": 150,
+        "x": 140,
         "y": 100,
         "wires": [
             [
-                "mqtt_out"
+                "blink_controller"
             ]
         ]
     },
     {
-        "id": "mqtt_out",
-        "type": "mqtt out",
-        "z": "f6f2187d.f17ca8",
-        "name": "Publish to MQTT",
-        "topic": "test/hello",
-        "qos": "1",
-        "retain": true,
-        "broker": "mqtt_broker",
-        "x": 350,
-        "y": 100,
-        "wires": []
-    },
-    {
-        "id": "mqtt_in",
-        "type": "mqtt in",
-        "z": "f6f2187d.f17ca8",
-        "name": "Subscribe to MQTT",
-        "topic": "test/hello",
-        "qos": "2",
-        "datatype": "auto",
-        "broker": "mqtt_broker",
-        "nl": false,
-        "rap": true,
-        "rh": 0,
-        "x": 350,
-        "y": 200,
+        "id": "inject_stop",
+        "type": "inject",
+        "z": "blink_tab",
+        "name": "Stop Blink",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "stop",
+        "payloadType": "str",
+        "x": 140,
+        "y": 160,
         "wires": [
             [
-                "debug_output"
+                "blink_controller"
             ]
         ]
     },
     {
-        "id": "debug_output",
+        "id": "blink_controller",
+        "type": "function",
+        "z": "blink_tab",
+        "name": "Blink Controller",
+        "func": "const interval = context.get('interval');\n\nif (msg.payload === 'start') {\n    if (interval) clearInterval(interval);\n    let state = 0;\n    const newInterval = setInterval(() => {\n        node.send({ payload: String(state) });\n        state = state === 0 ? 1 : 0;\n    }, 1000);\n    context.set('interval', newInterval);\n    node.status({ fill: 'green', shape: 'dot', text: 'blinking' });\n} else if (msg.payload === 'stop') {\n    if (interval) {\n        clearInterval(interval);\n        context.set('interval', null);\n    }\n    node.status({ fill: 'red', shape: 'ring', text: 'stopped' });\n}\nreturn null;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "const interval = context.get('interval');\nif (interval) clearInterval(interval);",
+        "libs": [],
+        "x": 350,
+        "y": 130,
+        "wires": [
+            [
+                "exec_mbpoll"
+            ]
+        ]
+    },
+    {
+        "id": "exec_mbpoll",
+        "type": "exec",
+        "z": "blink_tab",
+        "command": "mbpoll -m tcp -a 1 -t 4 -r 801 -l 100 10.42.0.10",
+        "addpay": true,
+        "append": "",
+        "useSpawn": "false",
+        "timer": "",
+        "winHide": false,
+        "oldrc": false,
+        "name": "mbpoll write",
+        "x": 560,
+        "y": 130,
+        "wires": [
+            [
+                "debug_stdout"
+            ],
+            [
+                "debug_stderr"
+            ],
+            [
+                "debug_rc"
+            ]
+        ]
+    },
+    {
+        "id": "debug_stdout",
         "type": "debug",
-        "z": "f6f2187d.f17ca8",
-        "name": "Show Received Message",
+        "z": "blink_tab",
+        "name": "stdout",
         "active": true,
         "tosidebar": true,
         "console": false,
-        "tostatus": true,
+        "tostatus": false,
         "complete": "payload",
         "targetType": "msg",
-        "statusVal": "payload",
+        "statusVal": "",
         "statusType": "auto",
-        "x": 550,
-        "y": 200,
+        "x": 760,
+        "y": 80,
         "wires": []
     },
     {
-        "id": "mqtt_broker",
-        "type": "mqtt-broker",
-        "name": "Local MQTT",
-        "broker": "mosquitto",
-        "port": "1883",
-        "clientid": "nodered",
-        "usetls": false,
-        "protocolVersion": "4",
-        "keepalive": "60",
-        "cleansession": true,
-        "birthTopic": "",
-        "birthQos": "0",
-        "birthPayload": "",
-        "closeTopic": "",
-        "closeQos": "0",
-        "closePayload": "",
-        "willTopic": "",
-        "willQos": "0",
-        "willPayload": ""
+        "id": "debug_stderr",
+        "type": "debug",
+        "z": "blink_tab",
+        "name": "stderr",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 760,
+        "y": 130,
+        "wires": []
+    },
+    {
+        "id": "debug_rc",
+        "type": "debug",
+        "z": "blink_tab",
+        "name": "rc",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 760,
+        "y": 180,
+        "wires": []
     }
 ]
