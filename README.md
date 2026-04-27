@@ -2,43 +2,38 @@
 
 A Node-RED project running on a Raspberry Pi that communicates with a **Siemens LOGO! 8.4 PLC** and an **ESP32-S3 weather station** over Modbus TCP.
 
-## Screenshot
+## Flow Screenshots
 
-![Node-RED editor showing the Modbus Blink flow](docs/node-red-editor.png)
+### Modbus Blink
+
+![Node-RED Modbus Blink flow](docs/flow-modbus-blink.png)
+
+### ESP32 Sensor (Modbus TCP)
+
+![Node-RED ESP32 Sensor Modbus TCP flow](docs/flow-esp32-sensor.png)
+
+### LED Sequence
+
+![Node-RED LED Sequence flow](docs/flow-led-sequence.png)
 
 ---
 
 ## Architecture
 
-```
-                        ┌─────────────────────────────────┐
-                        │        Raspberry Pi              │
-                        │         10.42.0.1                │
-                        │                                  │
-                        │  ┌───────────────────────────┐   │
-                        │  │  Docker (--network host)   │   │
-                        │  │                           │   │
-                        │  │  ┌─────────────────────┐  │   │
-                        │  │  │  Node-RED  :1880     │  │   │
-                        │  │  │  node-red-contrib-   │  │   │
-                        │  │  │  modbus  v5.45.2     │  │   │
-                        │  │  └─────────────────────┘  │   │
-                        │  └───────────────────────────┘   │
-                        └──────────┬──────────┬────────────┘
-                                   │          │
-               Modbus TCP :502      │          │  Modbus TCP :502
-                    ┌──────────────┘          └──────────────┐
-                    ▼                                         ▼
-        ┌─────────────────────┐                 ┌─────────────────────┐
-        │  Siemens LOGO! 8.4  │                 │   ESP32-S3          │
-        │     10.42.0.10      │                 │   10.42.0.201       │
-        │                     │                 │                     │
-        │  Q1 (VX1.0 coil 8)  │                 │  XY-MD02 sensor     │
-        │  Q2 (coil 8193)     │                 │  HR0: Temperature   │
-        │  Q3 (coil 8194)     │                 │  HR1: Humidity      │
-        │  HR801: VM write    │                 │  HR2: Status        │
-        └─────────────────────┘                 │  HR3: Poll count    │
-                                                └─────────────────────┘
+```mermaid
+flowchart LR
+    subgraph pi["Raspberry Pi<br/>10.42.0.1"]
+        direction TB
+        docker["Docker container<br/>host network"]
+        nodered["Node-RED runtime<br/>Editor: port 1880<br/>node-red-contrib-modbus v5.45.2"]
+        docker --> nodered
+    end
+
+    logo["Siemens LOGO! 8.4 PLC<br/>10.42.0.10<br/>Q1: VX1.0 / coil 8<br/>Q2: coil 8193<br/>Q3: coil 8194<br/>HR801: VM write"]
+    esp32["ESP32-S3 Weather Station<br/>10.42.0.201<br/>XY-MD02 sensor<br/>HR0: Temperature<br/>HR1: Humidity<br/>HR2: Status<br/>HR3: Poll count"]
+
+    nodered -- "Modbus TCP :502<br/>FC5 / FC6" --> logo
+    nodered -- "Modbus TCP :502<br/>FC03" --> esp32
 ```
 
 ---
