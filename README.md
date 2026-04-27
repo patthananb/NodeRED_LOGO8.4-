@@ -2,6 +2,10 @@
 
 A Node-RED project running on a Raspberry Pi that communicates with a **Siemens LOGO! 8.4 PLC** and an **ESP32-S3 weather station** over Modbus TCP.
 
+## Screenshot
+
+![Node-RED editor showing the Modbus Blink flow](docs/node-red-editor.png)
+
 ---
 
 ## Architecture
